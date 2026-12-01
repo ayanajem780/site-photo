@@ -251,12 +251,23 @@
   .film-client h3 { margin-top: 8px; font-family: var(--titre); font-weight: 600; font-size: clamp(20px, 2vw, 26px); line-height: 1.2; }
   .vide-clients { padding: 60px 0; color: var(--texte-doux); font-family: 'Cormorant Garamond', serif; font-size: clamp(24px, 2.6vw, 34px); }
   @media (max-width: 860px) { .onglets { gap: 24px; margin-top: 34px; } .grille-clients { grid-template-columns: 1fr; gap: 40px; } }
-  .grille-films { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px 26px; margin-bottom: 20px; }
-  .grille-films .lecteur-affiche img { opacity: .85; }
-  .grille-films h3 { font-size: clamp(17px, 1.5vw, 21px); }
+  /* ===== GRILLE FILMS STYLE VIMEO (2 colonnes en cascade) ===== */
+  .grille-films { display: flex; gap: 24px; align-items: flex-start; max-width: 1000px; margin-bottom: 20px; }
+  .col-films { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 30px; }
+  .grille-films .film-client .lecteur { border-radius: 10px; background: #141414; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+  .grille-films .lecteur-affiche img { opacity: 1; }
+  .grille-films .lecteur-affiche::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0); transition: background .3s; }
+  .grille-films .lecteur-affiche:hover::after { background: rgba(0,0,0,.18); }
+  .grille-films .lecteur-play { width: 60px; height: 60px; margin: -30px 0 0 -30px; opacity: 0; transform: scale(.85); transition: opacity .3s, transform .3s; z-index: 2; }
+  .grille-films .lecteur-play::after { border-width: 10px 0 10px 16px; margin-left: 4px; }
+  .grille-films .lecteur-affiche:hover .lecteur-play, .grille-films .lecteur-affiche:focus-visible .lecteur-play { opacity: 1; transform: scale(1); }
+  .duree { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 2px 6px; border-radius: 4px; background: rgba(60,60,64,.85); color: #fff; font-family: var(--corps); font-size: 12px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .duree:empty { display: none; }
+  .grille-films .film-client h3 { margin-top: 10px; font-family: var(--titre); font-weight: 600; font-size: 16px; line-height: 1.35; letter-spacing: 0; }
+  .grille-films .film-client .date-film { margin-top: 3px; font-size: 12px; color: var(--texte-doux); }
+  .grille-films .film-client .date-film:empty { display: none; }
   .liste-titre.seconde { margin-top: 90px; }
-  @media (max-width: 960px) { .grille-films { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 600px) { .grille-films { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .grille-films { flex-direction: column; gap: 30px; } }
   /* ===== 2 ALBUMS VIDEO (volets comme les albums photo) ===== */
   .albums-videos { --galerie-h: 72vh; margin-bottom: 30px; }
   .vue-album .albums-videos, .vue-album .pg-intro { display: none; }
@@ -400,39 +411,81 @@
     { yt: "XZFJKKSvoOA",   annee: "2020", titre: "Mazal" },
   ];
 
-  // Affiche une grille de films (YouTube ou Vimeo) qui se lancent au clic
+  // Affiche une grille de films (YouTube ou Vimeo) façon Vimeo :
+  // 2 colonnes en cascade, format réel de chaque vidéo (verticale ou horizontale),
+  // durée en bas à droite, titre + date en dessous. La vidéo se lance au clic.
+  const MOIS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const formatDuree = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  const formatDate = d => { const m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MOIS[+m[2] - 1] + ' ' + m[1] : ''; };
+  const UNE_COLONNE = window.matchMedia('(max-width: 640px)');
+
+  // Range les cartes (dans leur ordre) dans la colonne la plus courte
+  function ranger(grille) {
+    const cartes = grille._cartes;
+    const n = UNE_COLONNE.matches ? 1 : 2;
+    grille.innerHTML = '';
+    const cols = Array.from({ length: n }, () => {
+      const c = document.createElement('div'); c.className = 'col-films'; grille.appendChild(c); return { el: c, h: 0 };
+    });
+    cartes.forEach(carte => {
+      const col = cols.reduce((a, b) => (b.h < a.h - 0.001 ? b : a));
+      col.el.appendChild(carte);
+      col.h += (+carte.dataset.ratio || 0.5625) + 0.16; // hauteur image + titre/date
+    });
+  }
+
   function grilleFilms(grille, films) {
     const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    grille.innerHTML = films.map(f => {
+    const temp = document.createElement('div');
+    temp.innerHTML = films.map(f => {
       const src = f.yt
         ? 'https://www.youtube-nocookie.com/embed/' + f.yt + '?autoplay=1&rel=0'
         : 'https://player.vimeo.com/video/' + f.vimeo + '?autoplay=1&title=0&byline=0&portrait=0';
       const img = f.yt ? 'https://i.ytimg.com/vi/' + f.yt + '/hqdefault.jpg' : '';
-      const meta = [f.client, f.annee].filter(Boolean).join(' · ');
+      const sous = [f.client, f.annee].filter(Boolean).join(' · ');
       return `
-        <article class="film-client">
-          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}">
+        <article class="film-client" data-ratio="0.5625" ${f.vimeo ? 'data-vimeo="' + f.vimeo + '"' : ''} data-client="${esc(f.client || '')}">
+          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}" style="aspect-ratio:16/9">
             <button class="lecteur-affiche" aria-label="Play ${esc(f.titre)}">
-              <img src="${img}" alt="" loading="lazy" ${f.vimeo ? 'data-vimeo="' + f.vimeo + '"' : ''} ${img ? '' : 'style="visibility:hidden"'}>
+              <img src="${img}" alt="" loading="lazy" ${img ? '' : 'style="visibility:hidden"'}>
               <span class="lecteur-play"></span>
+              <span class="duree"></span>
             </button>
           </div>
-          ${meta ? '<div class="meta">' + esc(meta) + '</div>' : ''}
-          <h3>${esc(f.titre)}</h3>
+          <h3 dir="auto">${esc(f.titre)}</h3>
+          <div class="date-film">${esc(sous)}</div>
         </article>`;
     }).join('');
-    // miniatures Vimeo via l'API officielle
-    grille.querySelectorAll('img[data-vimeo]').forEach(im => {
-      fetch('https://vimeo.com/api/oembed.json?width=640&url=' + encodeURIComponent('https://vimeo.com/' + im.dataset.vimeo))
-        .then(r => r.ok ? r.json() : null)
-        .then(d => { if (d && d.thumbnail_url) { im.src = d.thumbnail_url; im.style.visibility = ''; } })
-        .catch(() => {});
-    });
-    grille.querySelectorAll('.lecteur').forEach(l => l.addEventListener('click', () => {
+    grille._cartes = Array.from(temp.children);
+    ranger(grille);
+
+    grille._cartes.forEach(carte => carte.querySelector('.lecteur').addEventListener('click', function () {
+      const l = this;
       if (l.querySelector('iframe')) return;
       l._affiche = l.innerHTML;
       l.innerHTML = '<iframe src="' + l.dataset.src + '" title="' + l.dataset.titre + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
     }));
+
+    // Infos Vimeo (miniature, format, durée, date) via l'API officielle, puis on re-range
+    const appels = grille._cartes.filter(c => c.dataset.vimeo).map(carte =>
+      fetch('https://vimeo.com/api/oembed.json?width=960&url=' + encodeURIComponent('https://vimeo.com/' + carte.dataset.vimeo))
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (!d) return;
+          const im = carte.querySelector('img');
+          if (d.thumbnail_url) { im.src = d.thumbnail_url; im.style.visibility = ''; }
+          if (d.width && d.height) {
+            carte.dataset.ratio = d.height / d.width;
+            carte.querySelector('.lecteur').style.aspectRatio = d.width + '/' + d.height;
+          }
+          if (d.duration) carte.querySelector('.duree').textContent = formatDuree(d.duration);
+          const date = formatDate(d.upload_date);
+          if (date) carte.querySelector('.date-film').textContent = [carte.dataset.client, date].filter(Boolean).join(' · ');
+        })
+        .catch(() => {})
+    );
+    Promise.all(appels).then(() => ranger(grille));
+    UNE_COLONNE.addEventListener('change', () => ranger(grille));
   }
 
   // ===== FILMS CLIENTS : ajoute une ligne par film =====
