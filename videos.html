@@ -264,6 +264,13 @@
   .grille-films .lecteur-affiche:hover .lecteur-play, .grille-films .lecteur-affiche:focus-visible .lecteur-play { opacity: 1; transform: scale(1); }
   .duree { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 2px 6px; border-radius: 4px; background: rgba(60,60,64,.85); color: #fff; font-family: var(--corps); font-size: 12px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
   .duree:empty { display: none; }
+  /* ===== VIDEO EN PLEIN ECRAN (prend toute la page) ===== */
+  .plein-ecran { position: fixed; inset: 0; z-index: 9999; background: #000; display: none; align-items: center; justify-content: center; }
+  .plein-ecran.ouvert { display: flex; animation: apparait .4s ease; }
+  .plein-ecran .cadre { --wh: 1.7778; width: min(100vw, calc(100vh * var(--wh))); aspect-ratio: var(--wh); max-height: 100vh; }
+  .plein-ecran iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .plein-ecran .fermer { position: absolute; top: 18px; right: 22px; z-index: 2; width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.5); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; transition: background .3s; }
+  .plein-ecran .fermer:hover { background: #c98a6c; }
   .grille-films .film-client h3 { margin-top: 10px; font-family: var(--titre); font-weight: 600; font-size: 16px; line-height: 1.35; letter-spacing: 0; }
   .grille-films .film-client .date-film { margin-top: 3px; font-size: 12px; color: var(--texte-doux); }
   .grille-films .film-client .date-film:empty { display: none; }
@@ -473,6 +480,27 @@
     });
   }
 
+  // ===== Ouvre la video en plein ecran (toute la page) =====
+  function ouvrirPleinEcran(src, titre, wh) {
+    let pe = document.getElementById('plein-ecran');
+    if (!pe) {
+      pe = document.createElement('div');
+      pe.id = 'plein-ecran'; pe.className = 'plein-ecran';
+      pe.innerHTML = '<button class="fermer" aria-label="Close">×</button><div class="cadre"></div>';
+      document.body.appendChild(pe);
+      const fermer = () => { pe.classList.remove('ouvert'); pe.querySelector('.cadre').innerHTML = ''; document.body.style.overflow = ''; };
+      pe.querySelector('.fermer').addEventListener('click', fermer);
+      pe.addEventListener('click', e => { if (e.target === pe) fermer(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && pe.classList.contains('ouvert')) fermer(); });
+    }
+    const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const cadre = pe.querySelector('.cadre');
+    cadre.style.setProperty('--wh', wh);
+    cadre.innerHTML = '<iframe src="' + esc(src) + '" title="' + esc(titre) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+    pe.classList.add('ouvert');
+    document.body.style.overflow = 'hidden';
+  }
+
   function grilleFilms(grille, films) {
     const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const temp = document.createElement('div');
@@ -506,10 +534,7 @@
     ranger(grille);
 
     grille._cartes.forEach(carte => carte.querySelector('.lecteur').addEventListener('click', function () {
-      const l = this;
-      if (l.querySelector('iframe')) return;
-      l._affiche = l.innerHTML;
-      l.innerHTML = '<iframe src="' + l.dataset.src + '" title="' + l.dataset.titre + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+      ouvrirPleinEcran(this.dataset.src, this.dataset.titre, 1 / (parseFloat(carte.dataset.ratio) || 0.5625));
     }));
 
     // Infos Vimeo (miniature, format, durée, date) via l'API officielle, puis on re-range
