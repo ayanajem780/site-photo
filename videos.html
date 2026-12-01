@@ -200,8 +200,8 @@
   .lecteur { position: relative; aspect-ratio: 16/9; background: #000; overflow: hidden; border-radius: 6px; }
   .lecteur iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .lecteur-affiche { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; background: #000; }
-  .lecteur-affiche img { width: 100%; height: 100%; object-fit: cover; opacity: .75; transition: opacity .5s, transform 1.2s ease; }
-  .lecteur-affiche:hover img { opacity: .9; transform: scale(1.03); }
+  .lecteur-affiche img { width: 100%; height: 100%; object-fit: cover; opacity: .75; transform: scale(var(--zoom, 1)); transition: opacity .5s, transform 1.2s ease; }
+  .lecteur-affiche:hover img { opacity: .9; transform: scale(calc(var(--zoom, 1) * 1.03)); }
   .lecteur-play { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; transition: transform .3s; }
   .lecteur-play::after { content: ""; margin-left: 6px; border-style: solid; border-width: 15px 0 15px 24px; border-color: transparent transparent transparent #0a0a0a; }
   .lecteur-affiche:hover .lecteur-play { transform: scale(1.08); }
@@ -267,8 +267,8 @@
   /* ===== VIDEO EN PLEIN ECRAN (prend toute la page) ===== */
   .plein-ecran { position: fixed; inset: 0; z-index: 9999; background: #000; display: none; align-items: center; justify-content: center; }
   .plein-ecran.ouvert { display: flex; animation: apparait .4s ease; }
-  .plein-ecran .cadre { --wh: 1.7778; width: min(100vw, calc(100vh * var(--wh))); aspect-ratio: var(--wh); max-height: 100vh; }
-  .plein-ecran iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .plein-ecran .cadre { --wh: 1.7778; --zoom: 1; position: relative; overflow: hidden; width: min(100vw, calc(100vh * var(--wh))); aspect-ratio: var(--wh); max-height: 100vh; }
+  .plein-ecran iframe { position: absolute; left: 0; top: 50%; width: 100%; height: calc(100% * var(--zoom)); transform: translateY(-50%); border: 0; display: block; }
   .plein-ecran .fermer { position: absolute; top: 18px; right: 22px; z-index: 2; width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.5); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; transition: background .3s; }
   .plein-ecran .fermer:hover { background: #c98a6c; }
   .grille-films .film-client h3 { margin-top: 10px; font-family: var(--titre); font-weight: 600; font-size: 16px; line-height: 1.35; letter-spacing: 0; }
@@ -481,7 +481,7 @@
   }
 
   // ===== Ouvre la video en plein ecran (toute la page) =====
-  function ouvrirPleinEcran(src, titre, wh) {
+  function ouvrirPleinEcran(src, titre, wh, zoom = 1) {
     let pe = document.getElementById('plein-ecran');
     if (!pe) {
       pe = document.createElement('div');
@@ -495,7 +495,8 @@
     }
     const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const cadre = pe.querySelector('.cadre');
-    cadre.style.setProperty('--wh', wh);
+    cadre.style.setProperty('--wh', wh * zoom);
+    cadre.style.setProperty('--zoom', zoom);
     cadre.innerHTML = '<iframe src="' + esc(src) + '" title="' + esc(titre) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
     pe.classList.add('ouvert');
     document.body.style.overflow = 'hidden';
@@ -519,7 +520,7 @@
       }
       return `
         <article class="film-client" data-ratio="${h / w}" ${f.vimeo && !info ? 'data-vimeo="' + f.vimeo + '"' : ''} data-client="${esc(f.client || '')}">
-          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}" style="aspect-ratio:${w}/${h}">
+          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}" data-zoom="${f.zoom || 1}" style="aspect-ratio:${w}/${h}; --zoom:${f.zoom || 1}">
             <button class="lecteur-affiche" aria-label="Play ${esc(f.titre)}">
               <img src="${img}" alt="" loading="lazy" ${img ? '' : 'style="visibility:hidden"'}>
               <span class="lecteur-play"></span>
@@ -534,7 +535,7 @@
     ranger(grille);
 
     grille._cartes.forEach(carte => carte.querySelector('.lecteur').addEventListener('click', function () {
-      ouvrirPleinEcran(this.dataset.src, this.dataset.titre, 1 / (parseFloat(carte.dataset.ratio) || 0.5625));
+      ouvrirPleinEcran(this.dataset.src, this.dataset.titre, 1 / (parseFloat(carte.dataset.ratio) || 0.5625), parseFloat(this.dataset.zoom) || 1);
     }));
 
     // Infos Vimeo (miniature, format, durée, date) via l'API officielle, puis on re-range
@@ -568,7 +569,7 @@
     { vimeo: "578628063",                            titre: "Koko Kombucha" },
     { vimeo: "1244687863", client: "TigMAÏA",        titre: "A Creative Escape in Agadir" },
     { vimeo: "439573832",                            titre: "Argan Oil" },
-    { vimeo: "331860380",                            titre: "Summer House" },
+    { vimeo: "331860380", zoom: 1.27,                titre: "Summer House" },   // zoom : enleve les bandes noires de la video
     { yt: "Y4ymkc1S9TE",   client: "Concert",        titre: "Jubantouja" },
     { yt: "4uNHa8ENZio",                             titre: "Agadir Culture #02" },
     { yt: "qqRK31gLRZc",   client: "Cultural Event", titre: "NABNI #04" },
