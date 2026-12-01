@@ -252,7 +252,8 @@
   .vide-clients { padding: 60px 0; color: var(--texte-doux); font-family: 'Cormorant Garamond', serif; font-size: clamp(24px, 2.6vw, 34px); }
   @media (max-width: 860px) { .onglets { gap: 24px; margin-top: 34px; } .grille-clients { grid-template-columns: 1fr; gap: 40px; } }
   /* ===== GRILLE FILMS STYLE VIMEO (2 colonnes en cascade) ===== */
-  .grille-films { display: flex; gap: 24px; align-items: flex-start; max-width: 1000px; margin-bottom: 20px; }
+  .grille-films { display: flex; flex-wrap: wrap; gap: 30px 24px; align-items: flex-start; max-width: 1000px; margin-bottom: 20px; }
+  .film-une { flex: 0 0 100%; }
   .col-films { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 30px; }
   .grille-films .film-client .lecteur { border-radius: 10px; background: #141414; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
   .grille-films .lecteur-affiche img { opacity: 1; }
@@ -419,11 +420,49 @@
   const formatDate = d => { const m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MOIS[+m[2] - 1] + ' ' + m[1] : ''; };
   const UNE_COLONNE = window.matchMedia('(max-width: 640px)');
 
-  // Range les cartes (dans leur ordre) dans la colonne la plus courte
+  // Infos des vidéos Vimeo (largeur, hauteur, durée en secondes, date, miniature)
+  // écrites ici pour que la grille s'affiche tout de suite et que les vidéos privées (ex. Amori) aient aussi leur miniature.
+  // Une vidéo Vimeo absente de cette liste est récupérée automatiquement.
+  const VIMEO_INFOS = {
+    "1244714764": [1920, 1080, 541, "2026-11-07", "2223551153-8192bd748efb3e102ff1196ea99605027d5a3d32cf5271a36fda7470b0ce2f06"],
+    "1244710324": [1080, 1920, 25, "2026-11-07", "2223545049-e120c5c2cbaf9b0a4fff6f1e4b07e31949a3ca9fc85e7b3532d9089eb2e44877"],
+    "1244687863": [1920, 1080, 30, "2026-11-07", "2223544714-7383b5b0b24e8507c5cb2d1c73548a01da931f371a2708a2a526169a26d17652"],
+    "1244280199": [1080, 1920, 33, "2026-11-06", "2223030623-b7bb85eea6528992242485264429f4845d522ef634f8baa830ba0ce863b49c10"],
+    "1233392845": [1080, 1920, 17, "2026-10-06", "2209041377-cf6128e4e2c2995bfa79731ad96b89919285077da67f3e1ddebcc1f657541b97"],
+    "1098502588": [1920, 1080, 422, "2025-07-03", "2033147857-44eccf0321a5f80509099659877f6ee3562052962d65d438534614baa28d6857"],
+    "1007062510": [1080, 1920, 16, "2024-09-06", "1923940469-bcf27478f20747dda39fe294ac471a304529ff745ceeb014d72ae4d870d9c3f0"],
+    "1004071434": [1080, 1920, 20, "2024-08-29", "1920564678-b5c9809db2bd0d1a58380c46f6b10d0f206d15cb4052ec979e90440513600d38"],
+    "988427510":  [1920, 1080, 181, "2024-07-22", "1904072883-f20cb1e3ca759ee1b79335fc688fc96a21f2669a6c5ae1d154939b4e8978d8b4"],
+    "981337975":  [1920, 1080, 118, "2024-07-09", "1896655863-d882441560e6b7a50ade122d0698006adc6f15b646087b717f9f30a1d0d8976b"],
+    "808818458":  [1920, 1080, 266, "2023-03-16", "1633819058-d7caa33d25c7bdb5ea7376772c943b9a6388cd9574a201fb06c5b86fea7d2c49"],
+    "714502196":  [1920, 1080, 55, "2022-05-27", "1440079633-eba003a9245dd05a71d44fa9a915878cb2ced466c9887c4e1e6d1a84b44bae58"],
+    "680106387":  [1920, 1080, 196, "2022-02-21", "1378544631-3a7c457a818fd6b28f725542adaa65a1e674b617b0e7680ef78dbdfa1d310309"],
+    "658536284":  [1920, 1080, 347, "2021-12-20", "1329935462-bc113113a589580b8e669348ebf159a06a88143900ce4e1c119b532cb3e5a949"],
+    "657235141":  [1920, 1080, 396, "2021-12-15", "1326822304-1a8bca171879b7b2dba8b78b1ae3409123b0c1ebd5faab48d4368db02d0a1a53"],
+    "590553185":  [1920, 1080, 47, "2021-08-22", "1327036942-81e814b1d6101edceb7a80c30488c25afd9cc5de31d8797558d697c994d45333"],
+    "578628063":  [1920, 1080, 50, "2021-07-23", "1196946457-996a14899bf8f80c6c9364e9458e3da5eb234e08f1004a0f0fc83161abf6eade"],
+    "578626379":  [1920, 1080, 48, "2021-07-23", "1196945596-2bb13c035bf3a5b01d07d3b7bebab54f9263661cab92ab83b319d70467c69e33"],
+    "539163635":  [1920, 1080, 195, "2021-04-20", "1157469861-1a741d2bb6c788599cda27a64c560951bad7525986fcc9766155d05c9b5f11fe"],
+    "440097924":  [1920, 1080, 44, "2020-07-20", "927343927-13b1f52f281dbf8240e76f178f29cfc97281599a15fd61287f30ec6b1470fc33"],
+    "439595817":  [1920, 1080, 51, "2020-07-18", "926477498-709b424643f84bdb4f67b87b640e96ea258c73b5a171ec9870e16ee2e8a9391b"],
+    "439573832":  [1920, 1080, 74, "2020-07-18", "926439754-c142cc28f6f76cb8580e3dcb153ba43677bd5c039f9b0c60f3e33888b1e517c3"],
+    "364158970":  [1280, 720, 81, "2019-10-03", "926440893-bd96a4fa6577a85697c99591d4e008c3887f5c3916d6d4e328ff53d48902e65b"],
+    "331860380":  [1920, 1080, 63, "2019-04-22", "777430001-21478d2d34d11210657b5f1153627a9ce49756a248eccd529943da2b53d25451"],
+  };
+
+  // Comme Vimeo : la 1re vidéo horizontale en grand, puis 2 colonnes
+  // (les verticales prennent la hauteur de plusieurs horizontales)
   function ranger(grille) {
-    const cartes = grille._cartes;
+    const cartes = grille._cartes.slice();
     const n = UNE_COLONNE.matches ? 1 : 2;
     grille.innerHTML = '';
+    if (n > 1) {
+      const i = cartes.findIndex(c => +c.dataset.ratio < 1);
+      if (i >= 0) {
+        const une = document.createElement('div'); une.className = 'film-une';
+        une.appendChild(cartes.splice(i, 1)[0]); grille.appendChild(une);
+      }
+    }
     const cols = Array.from({ length: n }, () => {
       const c = document.createElement('div'); c.className = 'col-films'; grille.appendChild(c); return { el: c, h: 0 };
     });
@@ -441,15 +480,22 @@
       const src = f.yt
         ? 'https://www.youtube-nocookie.com/embed/' + f.yt + '?autoplay=1&rel=0'
         : 'https://player.vimeo.com/video/' + f.vimeo + '?autoplay=1&title=0&byline=0&portrait=0';
-      const img = f.yt ? 'https://i.ytimg.com/vi/' + f.yt + '/hqdefault.jpg' : '';
-      const sous = [f.client, f.annee].filter(Boolean).join(' · ');
+      const info = f.vimeo && VIMEO_INFOS[f.vimeo];
+      let img = f.yt ? 'https://i.ytimg.com/vi/' + f.yt + '/hqdefault.jpg' : '';
+      let w = 16, h = 9, duree = '', sous = [f.client, f.annee].filter(Boolean).join(' · ');
+      if (info) {
+        [w, h] = info;
+        duree = formatDuree(info[2]);
+        sous = [f.client, formatDate(info[3])].filter(Boolean).join(' · ');
+        img = 'https://i.vimeocdn.com/video/' + info[4] + '-d_' + (h > w ? '720x1280' : '1280x720');
+      }
       return `
-        <article class="film-client" data-ratio="0.5625" ${f.vimeo ? 'data-vimeo="' + f.vimeo + '"' : ''} data-client="${esc(f.client || '')}">
-          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}" style="aspect-ratio:16/9">
+        <article class="film-client" data-ratio="${h / w}" ${f.vimeo && !info ? 'data-vimeo="' + f.vimeo + '"' : ''} data-client="${esc(f.client || '')}">
+          <div class="lecteur" data-src="${esc(src)}" data-titre="${esc(f.titre)}" style="aspect-ratio:${w}/${h}">
             <button class="lecteur-affiche" aria-label="Play ${esc(f.titre)}">
               <img src="${img}" alt="" loading="lazy" ${img ? '' : 'style="visibility:hidden"'}>
               <span class="lecteur-play"></span>
-              <span class="duree"></span>
+              <span class="duree">${duree}</span>
             </button>
           </div>
           <h3 dir="auto">${esc(f.titre)}</h3>
@@ -484,7 +530,7 @@
         })
         .catch(() => {})
     );
-    Promise.all(appels).then(() => ranger(grille));
+    if (appels.length) Promise.all(appels).then(() => ranger(grille));
     UNE_COLONNE.addEventListener('change', () => ranger(grille));
   }
 
