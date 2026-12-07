@@ -255,6 +255,16 @@
   .hero-legende { transition: opacity .2s ease; }
   .hero-legende.change { opacity: 0 !important; }
 
+  /* ===== ACCUEIL : les photos se lancent sur toute la page ===== */
+  .hero-nuee { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
+  .hero.hero-anime .hero-photo, .hero.hero-anime .hero-legende { display: none; }
+  .hero-volant { position: absolute; display: block; opacity: 0; transform: translateY(40px) scale(.96); transition: opacity .9s ease, transform 1.1s cubic-bezier(.2,.7,.2,1); }
+  .hero-volant.la { opacity: 1; transform: none; }
+  .hero-volant.part { opacity: 0; transform: scale(.98); transition-duration: 1.2s; }
+  .hero-volant img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hero-volant span { position: absolute; left: 0; top: calc(100% + 8px); font-size: 11px; color: #fff; white-space: nowrap; opacity: .8; }
+  .hero.hero-anime .hero-lettre { z-index: 50; }
+
   /* Reseaux a droite du haut de l'accueil : Instagram + YouTube, a la verticale */
   .hero-reseaux { position: absolute; z-index: 4; right: 28px; top: 90px; display: flex; flex-direction: column; align-items: center; gap: 26px; }
   .hero-reseaux .hero-vertical { position: static; transform: none; }
@@ -553,48 +563,55 @@
 </script>
 <script src="hero-photos.js"></script>
 <script>
-  // ===== DIAPORAMA DE L'ACCUEIL =====
-  // Les 2 photos du haut changent toutes les quelques secondes avec toutes les photos du site.
+  // ===== DIAPORAMA DE L'ACCUEIL : les photos se lancent sur toute la page =====
+  // L'ecran est decoupe en cases ; chaque photo apparait dans une case differente
+  // (ordre melange) pour couvrir toute la page. Les plus anciennes s'effacent.
   // Un clic sur une photo ouvre l'album d'ou elle vient.
   (function () {
     const L = window.HERO_PHOTOS; if (!L) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const DUREE = 1000; // une photo change chaque seconde, en alternant la grande et la petite
+    const DUREE = 650, MAX = 11;
     const melanger = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const listes = [melanger(L.paysage), melanger(L.portrait)], pos = [0, 0];
-    const cadres = [document.getElementById('hero-1'), document.getElementById('hero-2')];
-    const legende = document.getElementById('hero-legende');
+    const toutes = melanger(L.paysage.map(e => ({ ...e, r: 1.5 })).concat(L.portrait.map(e => ({ ...e, r: .8 }))));
     const hero = document.getElementById('accueil');
-    let visible = true, prochain = [null, null], tour = 0;
+    const nuee = document.createElement('div'); nuee.className = 'hero-nuee';
+    hero.prepend(nuee); hero.classList.add('hero-anime');
+    let pos = 0, z = 1, cases = [], visible = true, prochain = null;
 
-    function precharger(k) {
-      const e = listes[k][pos[k] % listes[k].length]; pos[k]++;
+    function nouvellesCases() {
+      const mobile = innerWidth < 861, col = mobile ? 2 : 4, lig = 3, w = hero.clientWidth, h = hero.clientHeight, liste = [];
+      for (let c = 0; c < col; c++) for (let l = 0; l < lig; l++) liste.push({ x: c * w / col, y: l * h / lig, cw: w / col, ch: h / lig });
+      cases = melanger(liste);
+    }
+    function precharger() {
+      const e = toutes[pos++ % toutes.length];
       const img = new Image(); img.decoding = 'async'; img.src = e.s;
-      const o = { e, img, ok: false }; prochain[k] = o;
-      (img.decode ? img.decode() : Promise.resolve()).then(() => o.ok = true, () => { prochain[k] = null; precharger(k); });
+      const o = { e, img, ok: false }; prochain = o;
+      (img.decode ? img.decode() : Promise.resolve()).then(() => o.ok = true, () => precharger());
     }
-    function changer(k) {
-      const p = prochain[k]; if (!p || !p.ok) return; // photo pas encore chargee : on attend le tour suivant
-      prochain[k] = null;
-      {
-        const cadre = cadres[k], ancien = cadre.querySelector('img:last-of-type');
-        const nouveau = p.img; nouveau.alt = p.e.t; nouveau.className = 'entre';
-        cadre.appendChild(nouveau); void nouveau.offsetWidth; nouveau.classList.remove('entre');
-        cadre.href = p.e.l; cadre.setAttribute('aria-label', 'Open the album ' + p.e.t);
-        setTimeout(() => { cadre.querySelectorAll('img').forEach(i => { if (i !== nouveau) i.remove(); }); }, 500);
-        if (k === 0) {
-          legende.classList.add('change');
-          setTimeout(() => { legende.textContent = p.e.t; legende.classList.remove('change'); }, 200);
-        }
-        precharger(k);
-      }
+    function lancer() {
+      const p = prochain; if (!p || !p.ok) return;
+      if (!cases.length) nouvellesCases();
+      const k = cases.pop(), w = hero.clientWidth, h = hero.clientHeight, mobile = innerWidth < 861;
+      const base = mobile ? w * (p.e.r > 1 ? .55 : .38) : Math.min(w, h * 1.6) * (p.e.r > 1 ? .26 : .16);
+      const larg = base * (.85 + Math.random() * .35), haut = larg / p.e.r;
+      const x = Math.max(10, Math.min(w - larg - 10, k.x + Math.random() * k.cw - larg / 2));
+      const y = Math.max(70, Math.min(h - haut - 40, k.y + Math.random() * k.ch - haut / 2));
+      const a = document.createElement('a'); a.className = 'hero-volant'; a.href = p.e.l;
+      a.setAttribute('aria-label', 'Open the album ' + p.e.t);
+      a.style.cssText = `left:${x}px;top:${y}px;width:${larg}px;height:${haut}px;z-index:${z++}`;
+      p.img.alt = p.e.t; a.appendChild(p.img);
+      const s = document.createElement('span'); s.textContent = p.e.t; a.appendChild(s);
+      nuee.appendChild(a); void a.offsetWidth; a.classList.add('la');
+      const vols = nuee.querySelectorAll('.hero-volant:not(.part)');
+      if (vols.length > MAX) { const v = vols[0]; v.classList.add('part'); setTimeout(() => v.remove(), 1300); }
+      nuee.querySelectorAll('.hero-volant span').forEach(t => t.style.display = t.parentNode === a ? '' : 'none');
+      prochain = null; precharger();
     }
-    precharger(0); precharger(1);
+    addEventListener('resize', () => { cases = []; });
+    precharger();
     new IntersectionObserver(es => es.forEach(e => visible = e.isIntersecting)).observe(hero);
-    setInterval(() => {
-      if (!visible || document.hidden) return;
-      changer(tour % 2); tour++;
-    }, DUREE);
+    setInterval(() => { if (visible && !document.hidden) lancer(); }, DUREE);
   })();
 </script>
 <script>
